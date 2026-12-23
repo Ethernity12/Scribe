@@ -1,0 +1,313 @@
+import logging
+from dataclasses import dataclass
+
+import disnake
+from disnake import (
+    AuditLogAction, AuditLogEntry, CategoryChannel, Embed, Event, Guild, Locale, Localized, Member,
+    MessageInteraction, TextChannel, ui,
+)
+from disnake.ext.commands import Cog, InteractionBot, default_member_permissions, slash_command
+
+from modules.configs.instance import InstanceConfiguration
+from modules.configs.palette import Palette
+from modules.db.ticket_repository import TicketAlreadyOpenError, TicketRepository
+from modules.localization.l10n import translate
+from modules.models.general.ticket_types import TicketType
+from modules.models.postgre.ticket import Ticket
+
+
+CREATE_ID_PREFIX = 'ticket:create:'
+CLOSE_ID = 'ticket:close'
+
+log = logging.getLogger(__name__)
+
+
+class TicketConfigError(Exception):
+    """Ticket settings do not match what exists on the server."""
+
+
+@dataclass(frozen=True)
+class TicketSettings:
+    category_id: int
+    ping_role_ids: tuple[int, ...]
+
+
+configuration = InstanceConfiguration()
+
+SETTINGS: dict[TicketType, TicketSettings] = {
+    TicketType.REPORT: TicketSettings(
+        category_id=configuration.report_category_id,
+        ping_role_ids=configuration.report_ping_role_ids,
+    ),
+    TicketType.APPLICATION: TicketSettings(
+        category_id=configuration.application_category_id,
+        ping_role_ids=configuration.application_ping_role_ids,
+    ),
+}
+
+
+class TicketCreator(Cog):
+    def __init__(self, bot: InteractionBot):
+        self.bot = bot
+        self.language = configuration.bot_language
+        self.tickets = TicketRepository()
+
+    def translate(self, key: str, locale: Locale | None = None, **values) -> str:
+        """Text from `locale/`. Pass `inter.locale` for a personal reply; without it the text is in BOT_LANGUAGE."""
+        return translate(self.bot, key, locale or self.language, **values)
+
+    def panel_embed(self) -> Embed:
+        embed = Embed(
+            title=self.translate('PANEL_TITLE'),
+            description=self.translate('PANEL_DESCRIPTION'),
+            color=Palette.FACADE,
+        )
+        for section in ('REPORT', 'APPLICATION', 'RULES'):
+            embed.add_field(
+                name=self.translate(f'PANEL_{section}_NAME'),
+                value=self.translate(f'PANEL_{section}_TEXT'),
+                inline=False,
+            )
+        return embed
+
+    def panel_buttons(self) -> list[ui.Button]:
+        return [
+            ui.Button(
+                label=self.translate('BUTTON_REPORT'),
+                emoji="🚨",
+                style=disnake.ButtonStyle.danger,
+                custom_id=CREATE_ID_PREFIX + TicketType.REPORT,
+            ),
+            ui.Button(
+                label=self.translate('BUTTON_APPLICATION'),
+                emoji="📝",
+                style=disnake.ButtonStyle.primary,
+                custom_id=CREATE_ID_PREFIX + TicketType.APPLICATION,
+            ),
+        ]
+
+    def ticket_embed(self, author: Member) -> Embed:
+        return Embed(
+            title=self.translate('TICKET_TITLE'),
+            description=self.translate('TICKET_TEXT', author=author.mention),
+            color=Palette.FACADE,
+        )
+
+    def close_button(self) -> ui.Button:
+        return ui.Button(
+            label=self.translate('BUTTON_CLOSE'),
+            emoji="🔒",
+            style=disnake.ButtonStyle.secondary,
+            custom_id=CLOSE_ID,
+        )
+
+    @staticmethod
+    def notice(text: str, color: Palette = Palette.FACADE) -> Embed:
+        """A short bot reply. The color comes from the palette."""
+        return Embed(description=text, color=color)
+
+    async def reply(self, inter: MessageInteraction, text: str, color: Palette, **kwargs):
+        """Answer a button press that has already been deferred or answered."""
+        await inter.followup.send(embed=self.notice(text, color), **kwargs)
+
+    @staticmethod
+    async def create_ticket_channel(category: CategoryChannel, author: Member) -> TextChannel:
+        channel = await category.create_text_channel(f'ticket-{author.name}')
+        try:
+            await channel.set_permissions(
+                author,
+                view_channel=True,
+                send_messages=True,
+                attach_files=True,
+                read_message_history=True,
+            )
+        except disnake.HTTPException:
+            await channel.delete(reason='Could not give the author access to the ticket')
+            raise
+        return channel
+
+    async def send_ticket_message(self, channel: TextChannel, author: Member, ping_role_ids: tuple[int, ...]):
+        mentions = [author.mention, *(f'<@&{role_id}>' for role_id in ping_role_ids)]
+        await channel.send(
+            content=' '.join(mentions),
+            embed=self.ticket_embed(author),
+            components=[self.close_button()],
+        )
+
+    @staticmethod
+    async def find_channel_deletion(guild: Guild, channel_id: int) -> AuditLogEntry | None:
+        try:
+            async for entry in guild.audit_logs(action=AuditLogAction.channel_delete):
+                if entry.target.id == channel_id:
+                    return entry
+        except disnake.HTTPException:
+            log.warning('Could not read the audit log of server %s [%s]', guild.id, guild.name, exc_info=True)
+        return None
+
+    async def close_if_channel_deleted(self, guild: Guild, ticket: Ticket) -> bool:
+        """Close the record of a ticket whose channel was deleted unnoticed. Returns False if the channel exists."""
+        try:
+            await guild.fetch_channel(ticket.channel_id)
+            return False
+        except disnake.NotFound:
+            entry = await self.find_channel_deletion(guild, ticket.channel_id)
+
+        deleted_by = entry.user.id if entry and entry.user else None
+        deleted_at = entry.created_at if entry else None
+        await self.tickets.close_ticket(ticket.channel_id, deleted_by, deleted_at)
+        log.info(
+            'Ticket channel %s was deleted while the bot was not watching, record closed: deleted by %s',
+            ticket.channel_id, deleted_by,
+        )
+        return True
+
+    async def open_ticket(self, guild: Guild, author: Member, ticket_type: TicketType) -> TextChannel:
+        settings = SETTINGS[ticket_type]
+
+        category = guild.get_channel(settings.category_id)
+        if not isinstance(category, CategoryChannel):
+            raise TicketConfigError(
+                f'category {settings.category_id} not found on server {guild.id} [{guild.name}]'
+            )
+
+        ticket = await self.tickets.find_ticket_open(guild.id, author.id, ticket_type)
+        if ticket and not await self.close_if_channel_deleted(guild, ticket):
+            raise TicketAlreadyOpenError
+
+        channel = await self.create_ticket_channel(category, author)
+        try:
+            # Save first, ping second: a failed save must not notify anyone.
+            await self.tickets.create_ticket(guild.id, channel.id, author.id, ticket_type)
+            await self.send_ticket_message(channel, author, settings.ping_role_ids)
+        except Exception:
+            await channel.delete(reason='Could not open the ticket')
+            await self.tickets.close_ticket(channel.id, None)
+            raise
+
+        return channel
+
+    async def close_ticket(self, channel: TextChannel, closed_by: Member):
+        await self.tickets.close_ticket(channel.id, closed_by.id)
+        await channel.delete(reason=f'Ticket closed by {closed_by} ({closed_by.id})')
+
+    @slash_command(
+        name="ticket_panel",
+        description=Localized("Send the ticket panel.", key="PANEL_COMMAND"),
+    )
+    @default_member_permissions(administrator=True)
+    async def ticket_panel(self, inter: disnake.ApplicationCommandInteraction):
+        channel, author = inter.channel, inter.author
+
+        await channel.send(embed=self.panel_embed(), components=self.panel_buttons())
+        log.info(
+            'Ticket panel sent to channel %s [%s] by user %s [%s]',
+            channel.id, channel.name, author.id, author,
+        )
+        await inter.response.send_message(
+            embed=self.notice(self.translate('PANEL_SENT', inter.locale), Palette.SUCCESS),
+            ephemeral=True,
+            delete_after=10,
+        )
+
+    @Cog.listener(Event.button_click)
+    async def on_create_button(self, inter: MessageInteraction):
+        custom_id, author = inter.data.custom_id, inter.author
+        if not custom_id.startswith(CREATE_ID_PREFIX):
+            return
+
+        await inter.response.defer(with_message=True, ephemeral=True)
+
+        try:
+            ticket_type = TicketType(custom_id.removeprefix(CREATE_ID_PREFIX))
+        except ValueError:
+            log.warning('Unknown ticket type in a button: %s (user %s [%s])', custom_id, author.id, author)
+            await self.reply(inter, self.translate('UNKNOWN_TYPE', inter.locale), Palette.ERROR)
+            return
+
+        try:
+            channel = await self.open_ticket(inter.guild, author, ticket_type)
+        except TicketAlreadyOpenError:
+            log.info('Ticket %s not created: %s [%s] already has an open one', ticket_type, author.id, author)
+            await self.reply(
+                inter,
+                self.translate('ALREADY_OPEN', inter.locale),
+                Palette.WARNING,
+                delete_after=30,
+            )
+        except TicketConfigError as error:
+            log.error('Ticket configuration error (%s): %s', ticket_type, error)
+            await self.reply(inter, self.translate('CREATE_FAILED_CONFIG', inter.locale), Palette.ERROR)
+        except disnake.Forbidden:
+            log.exception('Missing permissions to create ticket %s for %s [%s]', ticket_type, author.id, author)
+            await self.reply(inter, self.translate('CREATE_FAILED_FORBIDDEN', inter.locale), Palette.ERROR)
+        except disnake.HTTPException:
+            log.exception('Discord failed to create ticket %s for %s [%s]', ticket_type, author.id, author)
+            await self.reply(inter, self.translate('CREATE_FAILED_DISCORD', inter.locale), Palette.ERROR)
+        except Exception:
+            log.exception('Could not create ticket %s for %s [%s]', ticket_type, author.id, author)
+            await self.reply(inter, self.translate('CREATE_FAILED_INTERNAL', inter.locale), Palette.ERROR)
+        else:
+            log.info(
+                'Ticket %s created: channel %s [%s], author %s [%s]',
+                ticket_type, channel.id, channel.name, author.id, author,
+            )
+            await self.reply(
+                inter,
+                self.translate('TICKET_CREATED', inter.locale, channel=channel.mention),
+                Palette.SUCCESS,
+                delete_after=30,
+            )
+
+    @Cog.listener(Event.button_click)
+    async def on_close_button(self, inter: MessageInteraction):
+        if inter.data.custom_id != CLOSE_ID:
+            return
+
+        channel, author = inter.channel, inter.author
+        ticket_categories = {settings.category_id for settings in SETTINGS.values()}
+        if getattr(channel, 'category_id', None) not in ticket_categories:
+            await inter.response.send_message(
+                embed=self.notice(self.translate('WRONG_CHANNEL', inter.locale), Palette.WARNING),
+                ephemeral=True,
+                delete_after=30,
+            )
+            return
+
+        # Everyone in the channel sees this reply and the errors below, so they are in BOT_LANGUAGE.
+        await inter.response.send_message(embed=self.notice(self.translate('TICKET_CLOSING')))
+
+        try:
+            await self.close_ticket(channel, author)
+        except disnake.NotFound:
+            pass  # a double press: the first one has already deleted the channel
+        except disnake.Forbidden:
+            log.exception('Missing permissions to delete ticket channel %s [%s]', channel.id, channel.name)
+            await self.reply(inter, self.translate('CLOSE_FAILED_FORBIDDEN'), Palette.ERROR)
+        except Exception:
+            log.exception('Could not close the ticket: channel %s [%s]', channel.id, channel.name)
+            await self.reply(inter, self.translate('CLOSE_FAILED_INTERNAL'), Palette.ERROR)
+        else:
+            log.info('Ticket closed: channel %s [%s], closed by %s [%s]', channel.id, channel.name, author.id, author)
+
+    @Cog.listener(Event.audit_log_entry_create)
+    async def on_channel_delete(self, entry: AuditLogEntry):
+        if entry.action is not AuditLogAction.channel_delete:
+            return
+
+        channel_id = entry.target.id
+        deleted_by = entry.user.id if entry.user else None
+        try:
+            ticket = await self.tickets.close_ticket(channel_id, deleted_by)
+        except Exception:
+            log.exception('Could not close the ticket of deleted channel %s', channel_id)
+            return
+
+        # None: not a ticket, or the bot deleted the channel itself after the close button.
+        if ticket:
+            log.info(
+                'Ticket channel deleted by hand: channel %s, deleted by %s [%s]', channel_id, deleted_by, entry.user,
+            )
+
+
+def setup(bot: InteractionBot):
+    bot.add_cog(TicketCreator(bot))
