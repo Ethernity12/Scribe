@@ -24,5 +24,13 @@
   "CREATE_FAILED_DISCORD": "Could not create the ticket because of a Discord error. Try again in a minute.",
   "CREATE_FAILED_INTERNAL": "Could not create the ticket because of an internal error. Please tell the staff.",
   "CLOSE_FAILED_FORBIDDEN": "The bot is missing permissions to close the ticket. Please tell the staff.",
-  "CLOSE_FAILED_INTERNAL": "Could not close the ticket because of an internal error. Please tell the staff."
+  "CLOSE_FAILED_INTERNAL": "Could not close the ticket because of an internal error. Please tell the staff.",
+  "STATUS_BLUSHING": "Reading applications, blushing 😳",
+  "STATUS_SAW_YOURS": "Saw your application 👀",
+  "STATUS_SAFEWORD": "So what's the safeword? 🍍",
+  "STATUS_LONG_POST": "Writing a three-page reply ✍️",
+  "STATUS_SAW_NOTHING": "I saw nothing 🙈",
+  "STATUS_MODERATION": "Reading posts. For moderation 🧐",
+  "STATUS_BITES": "I don't bite. Much 😏",
+  "STATUS_VERSION": "Scribe v{version} 📜"
 }
