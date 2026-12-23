@@ -216,3 +216,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Log files
+/logs
+# Local development ports
+/docker-compose.override.yml
