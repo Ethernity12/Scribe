@@ -18,6 +18,12 @@ class TicketRepository():
                 select(Ticket).where(Ticket.guild_id == guild_id, Ticket.author_id == author_id, Ticket.ticket_type == ticket_type, Ticket.closed_at.is_(None))
             )
 
+    async def find_ticket_by_channel(self, channel_id: int) -> Ticket | None:
+        async with new_session() as session:
+            return await session.scalar(
+                select(Ticket).where(Ticket.channel_id == channel_id)
+            )
+
     async def create_ticket(self, guild_id: int, channel_id: int, author_id: int, ticket_type: TicketType) -> Ticket:
         async with new_session() as session:
             ticket = Ticket(guild_id=guild_id, channel_id=channel_id, author_id=author_id, ticket_type=ticket_type)

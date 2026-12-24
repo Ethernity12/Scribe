@@ -1,5 +1,4 @@
 import logging
-from dataclasses import dataclass
 
 import disnake
 from disnake import (
@@ -10,6 +9,7 @@ from disnake.ext.commands import Cog, InteractionBot, default_member_permissions
 
 from modules.configs.instance import InstanceConfiguration
 from modules.configs.palette import Palette
+from modules.db.ticket_config_repository import TicketConfigRepository
 from modules.db.ticket_repository import TicketAlreadyOpenError, TicketRepository
 from modules.localization.l10n import translate
 from modules.models.general.ticket_types import TicketType
@@ -26,24 +26,7 @@ class TicketConfigError(Exception):
     """Ticket settings do not match what exists on the server."""
 
 
-@dataclass(frozen=True)
-class TicketSettings:
-    category_id: int
-    ping_role_ids: tuple[int, ...]
-
-
 configuration = InstanceConfiguration()
-
-SETTINGS: dict[TicketType, TicketSettings] = {
-    TicketType.REPORT: TicketSettings(
-        category_id=configuration.report_category_id,
-        ping_role_ids=configuration.report_ping_role_ids,
-    ),
-    TicketType.APPLICATION: TicketSettings(
-        category_id=configuration.application_category_id,
-        ping_role_ids=configuration.application_ping_role_ids,
-    ),
-}
 
 
 class TicketCreator(Cog):
@@ -51,6 +34,7 @@ class TicketCreator(Cog):
         self.bot = bot
         self.language = configuration.bot_language
         self.tickets = TicketRepository()
+        self.tickets_config = TicketConfigRepository()
 
     def translate(self, key: str, locale: Locale | None = None, **values) -> str:
         """Text from `locale/`. Pass `inter.locale` for a personal reply; without it the text is in BOT_LANGUAGE."""
@@ -126,7 +110,7 @@ class TicketCreator(Cog):
             raise
         return channel
 
-    async def send_ticket_message(self, channel: TextChannel, author: Member, ping_role_ids: tuple[int, ...]):
+    async def send_ticket_message(self, channel: TextChannel, author: Member, ping_role_ids: list[int]):
         mentions = [author.mention, *(f'<@&{role_id}>' for role_id in ping_role_ids)]
         await channel.send(
             content=' '.join(mentions),
@@ -162,7 +146,11 @@ class TicketCreator(Cog):
         return True
 
     async def open_ticket(self, guild: Guild, author: Member, ticket_type: TicketType) -> TextChannel:
-        settings = SETTINGS[ticket_type]
+        settings = await self.tickets_config.find(guild.id, ticket_type)
+        if settings is None:
+            raise TicketConfigError(
+                f'tickets are not configured on server {guild.id} [{guild.name}]'
+            )
 
         category = guild.get_channel(settings.category_id)
         if not isinstance(category, CategoryChannel):
@@ -264,8 +252,17 @@ class TicketCreator(Cog):
             return
 
         channel, author = inter.channel, inter.author
-        ticket_categories = {settings.category_id for settings in SETTINGS.values()}
-        if getattr(channel, 'category_id', None) not in ticket_categories:
+        try:
+            ticket = await self.tickets.find_ticket_by_channel(channel.id)
+        except Exception:
+            log.exception('Could not look up the ticket of channel %s [%s]', channel.id, channel.name)
+            await inter.response.send_message(
+                embed=self.notice(self.translate('CLOSE_FAILED_INTERNAL', inter.locale), Palette.ERROR),
+                ephemeral=True,
+            )
+            return
+
+        if ticket is None:
             await inter.response.send_message(
                 embed=self.notice(self.translate('WRONG_CHANNEL', inter.locale), Palette.WARNING),
                 ephemeral=True,
