@@ -56,13 +56,9 @@ openssl rand -hex 24   # a good password for the database
 
 `BOT_LANGUAGE` sets the language of the panel and ticket messages: `en-US`, `ru` or `uk`.
 
-The rest are Discord IDs. Turn on Developer Mode in Discord, then right-click the server, category or role and copy its ID.
+`GUILD_ID` is your server. Turn on Developer Mode in Discord, then right-click the server and copy its ID.
 
-| Variable | What to put there |
-|---|---|
-| `GUILD_ID` | your server |
-| `REPORT_CATEGORY_ID`, `APPLICATION_CATEGORY_ID` | the categories where tickets open |
-| `REPORT_PING_ROLE_IDS`, `APPLICATION_PING_ROLE_IDS` | roles to ping in a new ticket, such as `[111,222]`; leave empty to ping nobody |
+Categories and roles are chosen in Discord once the bot is running.
 
 ## Running
 
@@ -72,7 +68,12 @@ With Docker installed, one command starts the database, applies the migrations a
 docker compose up -d --build
 ```
 
-Now go to the channel where the panel should be and run `/ticket_panel`. Only administrators can see this command.
+Then finish the setup in Discord. Only administrators can see these commands:
+
+1. Run `/start_configuration`. It has a page for reports and a page for applications. On each one, choose the category where tickets open and the roles to ping. Every choice is saved right away.
+2. Go to the channel where the panel should be and run `/ticket_panel`.
+
+You can change the settings the same way at any time, without a restart.
 
 | To do this | Run |
 |---|---|

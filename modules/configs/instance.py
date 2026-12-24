@@ -22,10 +22,6 @@ class InstanceConfiguration(BaseSettings):
     bot_language: Literal['en-US', 'ru', 'uk'] = 'en-US'
 
     guild_id: int
-    report_category_id: int
-    report_ping_role_ids: tuple[int, ...] = ()
-    application_category_id: int
-    application_ping_role_ids: tuple[int, ...] = ()
 
     @property
     def db_url(self) -> URL:
