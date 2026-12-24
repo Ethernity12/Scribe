@@ -10,6 +10,7 @@ from alembic import context
 from modules.configs.instance import InstanceConfiguration
 from modules.models.postgre.base import Base
 from modules.models.postgre.ticket import Ticket  # noqa: F401
+from modules.models.postgre.ticket_config import TicketConfig  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
