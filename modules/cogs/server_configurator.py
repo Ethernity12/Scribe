@@ -1,0 +1,175 @@
+import logging
+from collections.abc import Callable
+from functools import partial
+
+import disnake
+from disnake import ChannelType, Embed, Guild, Localized, MessageInteraction, ui
+from disnake.ext.commands import Cog, InteractionBot, default_member_permissions, slash_command
+
+from modules.configs.palette import Palette
+from modules.db.ticket_config_repository import TicketConfigRepository
+from modules.localization.l10n import translate
+from modules.models.general.ticket_types import TicketType
+from modules.models.postgre.ticket_config import TicketConfig
+
+
+log = logging.getLogger(__name__)
+
+
+class ConfigPage:
+    """One page of the configurator. A new group of settings is a new subclass."""
+
+    async def load(self):
+        """Read the current settings. Called every time before the page is drawn."""
+
+    def embed(self) -> Embed:
+        raise NotImplementedError
+
+    def components(self, panel: 'ConfigPanel') -> list[ui.Item]:
+        """Menus of the page, rows 0-3. Row 4 belongs to the page buttons."""
+        return []
+
+
+class TicketConfigPage(ConfigPage):
+    """Category and ping roles of one ticket type."""
+
+    def __init__(self, text: Callable[..., str], guild: Guild, ticket_type: TicketType):
+        self.text = text
+        self.guild = guild
+        self.ticket_type = ticket_type
+        self.configs = TicketConfigRepository()
+        self.config: TicketConfig | None = None
+
+    async def load(self):
+        self.config = await self.configs.find(self.guild.id, self.ticket_type)
+
+    def embed(self) -> Embed:
+        category = self.text('CONFIG_CATEGORY_NOT_SET')
+        roles = self.text('CONFIG_ROLES_NOT_SET')
+        if self.config:
+            channel = self.guild.get_channel(self.config.category_id)
+            category = channel.mention if channel else self.text('CONFIG_CATEGORY_DELETED')
+            if self.config.ping_role_ids:
+                roles = ' '.join(f'<@&{role_id}>' for role_id in self.config.ping_role_ids)
+
+        embed = Embed(
+            title=self.text(f'CONFIG_{self.ticket_type.name}_TITLE'),
+            description=self.text('CONFIG_TICKETS_TEXT'),
+            color=Palette.FACADE,
+        )
+        embed.add_field(name=self.text('CONFIG_CATEGORY'), value=category, inline=False)
+        embed.add_field(name=self.text('CONFIG_ROLES'), value=roles, inline=False)
+        return embed
+
+    def components(self, panel: 'ConfigPanel') -> list[ui.Item]:
+        # Only what still exists on the server can be preselected in a menu.
+        channel = self.guild.get_channel(self.config.category_id) if self.config else None
+        role_ids = self.config.ping_role_ids if self.config else []
+        roles = [role for role_id in role_ids if (role := self.guild.get_role(role_id))]
+
+        category_menu = ui.ChannelSelect(
+            placeholder=self.text('CONFIG_CATEGORY_PLACEHOLDER'),
+            channel_types=[ChannelType.category],
+            default_values=[channel] if channel else None,
+            row=0,
+        )
+        roles_menu = ui.RoleSelect(
+            placeholder=self.text('CONFIG_ROLES_PLACEHOLDER'),
+            min_values=0,
+            max_values=10,
+            default_values=roles or None,
+            disabled=self.config is None,  # a row in the database needs a category first
+            row=1,
+        )
+
+        # Both callbacks read the settings again: another admin could have changed them meanwhile.
+        async def on_category(inter: MessageInteraction):
+            await self.load()
+            current_roles = self.config.ping_role_ids if self.config else []
+            await self.save(inter, category_menu.values[0].id, current_roles)
+            await panel.show(inter)
+
+        async def on_roles(inter: MessageInteraction):
+            await self.load()
+            roles = roles_menu.values or []  # disnake gives None when every role is removed
+            await self.save(inter, self.config.category_id, [role.id for role in roles])
+            await panel.show(inter)
+
+        category_menu.callback = on_category
+        roles_menu.callback = on_roles
+        return [category_menu, roles_menu]
+
+    async def save(self, inter: MessageInteraction, category_id: int, ping_role_ids: list[int]):
+        await self.configs.save(self.guild.id, self.ticket_type, category_id, ping_role_ids)
+        log.info(
+            'Ticket settings changed (%s) on server %s [%s]: category %s, ping roles %s, by user %s [%s]',
+            self.ticket_type, self.guild.id, self.guild.name, category_id, ping_role_ids,
+            inter.author.id, inter.author,
+        )
+
+
+class ConfigPanel(ui.View):
+    """Shows one page at a time and turns the pages."""
+
+    def __init__(self, pages: list[ConfigPage], text: Callable[..., str], timeout: float = 600):
+        super().__init__(timeout=timeout)
+        self.pages = pages
+        self.text = text
+        self.index = 0
+
+    async def open_page(self, index: int) -> Embed:
+        """Load a page, put its menus into the view and return its embed."""
+        page = self.pages[index]
+        await page.load()
+        self.index = index
+
+        self.clear_items()
+        for item in page.components(self):
+            self.add_item(item)
+        self.prev.disabled = index == 0
+        self.next.disabled = index == len(self.pages) - 1
+        self.add_item(self.prev)
+        self.add_item(self.next)
+
+        return page.embed().set_footer(text=self.text('CONFIG_PAGE', page=index + 1, total=len(self.pages)))
+
+    async def show(self, inter: MessageInteraction, index: int | None = None):
+        """Redraw the message: the given page, or the current one after a change."""
+        embed = await self.open_page(self.index if index is None else index)
+        await inter.response.edit_message(embed=embed, view=self)
+
+    @ui.button(emoji="◀️", style=disnake.ButtonStyle.secondary, row=4)
+    async def prev(self, button: ui.Button, inter: MessageInteraction):
+        await self.show(inter, self.index - 1)
+
+    @ui.button(emoji="▶️", style=disnake.ButtonStyle.secondary, row=4)
+    async def next(self, button: ui.Button, inter: MessageInteraction):
+        await self.show(inter, self.index + 1)
+
+    async def on_error(self, error: Exception, item: ui.Item, inter: MessageInteraction):
+        log.error('Configurator failed on server %s, user %s [%s]', inter.guild_id, inter.author.id, inter.author,
+                  exc_info=error)
+        await inter.send(embed=Embed(description=self.text('CONFIG_FAILED'), color=Palette.ERROR), ephemeral=True)
+
+
+class ServerConfigurator(Cog):
+    @slash_command(
+        name="start_configuration",
+        description=Localized("Open the server settings.", key="CONFIG_COMMAND"),
+    )
+    @default_member_permissions(administrator=True)
+    async def start_configuration(self, inter: disnake.ApplicationCommandInteraction):
+        # Only the admin who ran the command sees the panel, so all of it is in their language.
+        text = partial(translate, inter.bot, locale=inter.locale)
+        panel = ConfigPanel([TicketConfigPage(text, inter.guild, ticket_type) for ticket_type in TicketType], text)
+        try:
+            embed = await panel.open_page(0)
+        except Exception:
+            log.exception('Could not open the configurator on server %s [%s]', inter.guild.id, inter.guild.name)
+            await inter.send(embed=Embed(description=text('CONFIG_FAILED'), color=Palette.ERROR), ephemeral=True)
+            return
+        await inter.send(embed=embed, view=panel, ephemeral=True)
+
+
+def setup(bot: InteractionBot):
+    bot.add_cog(ServerConfigurator())

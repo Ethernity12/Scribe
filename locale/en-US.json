@@ -32,5 +32,18 @@
   "STATUS_SAW_NOTHING": "I saw nothing 🙈",
   "STATUS_MODERATION": "Reading posts. For moderation 🧐",
   "STATUS_BITES": "I don't bite. Much 😏",
-  "STATUS_VERSION": "Scribe v{version} 📜"
+  "STATUS_VERSION": "Scribe v{version} 📜",
+  "CONFIG_COMMAND": "Open the server settings.",
+  "CONFIG_REPORT_TITLE": "Tickets: reports",
+  "CONFIG_APPLICATION_TITLE": "Tickets: applications",
+  "CONFIG_TICKETS_TEXT": "Choose where these tickets are created and who gets pinged. Every choice is saved right away.\n\nWho can see the category is set up in Discord itself.",
+  "CONFIG_CATEGORY": "Category",
+  "CONFIG_CATEGORY_NOT_SET": "Not chosen, these tickets do not open yet",
+  "CONFIG_CATEGORY_DELETED": "Deleted from the server, choose another one",
+  "CONFIG_CATEGORY_PLACEHOLDER": "Category for tickets",
+  "CONFIG_ROLES": "Pinged roles",
+  "CONFIG_ROLES_NOT_SET": "Nobody",
+  "CONFIG_ROLES_PLACEHOLDER": "Roles to ping in a new ticket",
+  "CONFIG_PAGE": "Page {page}/{total}",
+  "CONFIG_FAILED": "Something went wrong, the settings may not have been saved. Details are in the bot log."
 }

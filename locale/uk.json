@@ -32,5 +32,18 @@
   "STATUS_SAW_NOTHING": "Я нічого не бачив 🙈",
   "STATUS_MODERATION": "Читаю пости. Для модерації 🧐",
   "STATUS_BITES": "Не кусаюся. Ну майже 😏",
-  "STATUS_VERSION": "Scribe v{version} 📜"
+  "STATUS_VERSION": "Scribe v{version} 📜",
+  "CONFIG_COMMAND": "Відкрити налаштування сервера.",
+  "CONFIG_REPORT_TITLE": "Тікети: скарги",
+  "CONFIG_APPLICATION_TITLE": "Тікети: анкети",
+  "CONFIG_TICKETS_TEXT": "Виберіть, де створювати такі тікети й кого в них кликати. Кожен вибір зберігається одразу.\n\nХто бачить категорію, налаштовується в самому Discord.",
+  "CONFIG_CATEGORY": "Категорія",
+  "CONFIG_CATEGORY_NOT_SET": "Не вибрано, такі тікети поки не відкриваються",
+  "CONFIG_CATEGORY_DELETED": "Видалено із сервера, виберіть іншу",
+  "CONFIG_CATEGORY_PLACEHOLDER": "Категорія для тікетів",
+  "CONFIG_ROLES": "Кого кликати",
+  "CONFIG_ROLES_NOT_SET": "Нікого",
+  "CONFIG_ROLES_PLACEHOLDER": "Ролі, які покликати в новий тікет",
+  "CONFIG_PAGE": "Сторінка {page}/{total}",
+  "CONFIG_FAILED": "Щось пішло не так, налаштування могли не зберегтися. Подробиці в лозі бота."
 }

@@ -32,5 +32,18 @@
   "STATUS_SAW_NOTHING": "Я ничего не видел 🙈",
   "STATUS_MODERATION": "Читаю посты. Для модерации 🧐",
   "STATUS_BITES": "Не кусаюсь. Ну почти 😏",
-  "STATUS_VERSION": "Scribe v{version} 📜"
+  "STATUS_VERSION": "Scribe v{version} 📜",
+  "CONFIG_COMMAND": "Открыть настройки сервера.",
+  "CONFIG_REPORT_TITLE": "Тикеты: жалобы",
+  "CONFIG_APPLICATION_TITLE": "Тикеты: анкеты",
+  "CONFIG_TICKETS_TEXT": "Выберите, где создавать такие тикеты и кого в них звать. Каждый выбор сохраняется сразу.\n\nКто видит категорию, настраивается в самом Discord.",
+  "CONFIG_CATEGORY": "Категория",
+  "CONFIG_CATEGORY_NOT_SET": "Не выбрана, такие тикеты пока не открываются",
+  "CONFIG_CATEGORY_DELETED": "Удалена с сервера, выберите другую",
+  "CONFIG_CATEGORY_PLACEHOLDER": "Категория для тикетов",
+  "CONFIG_ROLES": "Кого звать",
+  "CONFIG_ROLES_NOT_SET": "Никого",
+  "CONFIG_ROLES_PLACEHOLDER": "Роли, которые позвать в новый тикет",
+  "CONFIG_PAGE": "Страница {page}/{total}",
+  "CONFIG_FAILED": "Что-то пошло не так, настройки могли не сохраниться. Подробности в логе бота."
 }
