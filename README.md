@@ -23,22 +23,26 @@ There are two kinds of tickets, reports and applications, and a player can have 
 
 Moderators sometimes delete a channel instead of pressing the button. Scribe notices and looks up in the audit log who did it. If it was offline at the time, it catches up when that player opens their next ticket.
 
+When a ticket is closed, Scribe can save it to an archive channel: who opened it, who closed it, the whole conversation as a text file, and the attachments in a thread underneath. If saving fails, the ticket stays open, so nothing is lost.
+
 > [!NOTE]
-> Scribe remembers who opened and closed a ticket and when, but not the conversation. Once the channel is gone, so are the messages.
+> Only tickets closed with the button are archived. If someone deletes the channel by hand, the messages are gone. Files over 20 MiB are not saved, the text file only mentions them.
 
 ## Discord setup
 
 1. Create an application in the [Developer Portal](https://discord.com/developers/applications). On the **Bot** page, copy the token and turn on **Server Members Intent** and **Message Content Intent**. The bot won't start without them.
 2. Invite it to your server with the `bot` and `applications.commands` scopes.
 3. Make two categories, one for reports and one for applications. Hide them from `@everyone` and open them to the roles that will answer. New ticket channels copy these permissions, and the bot adds the player.
-4. Give the bot's role the permissions below.
+4. If you want an archive, make a text channel for it and hide it from players: tickets can hold personal things.
+5. Give the bot's role the permissions below.
 
 | Permission | What it's for |
 |---|---|
 | View Channels, Send Messages, Embed Links | the panel and ticket messages |
 | Manage Channels | creating and deleting ticket channels |
 | Manage Roles | letting the player into their ticket |
-| Attach Files, Read Message History | passing them on to the player: a bot can only grant what it has |
+| Attach Files, Read Message History | saving tickets to the archive, and passing them on to the player: a bot can only grant what it has |
+| Create Public Threads, Send Messages in Threads | attachments in the archive |
 | Mention @everyone, @here, and All Roles | pinging roles that members can't mention |
 | View Audit Log | finding out who deleted a channel |
 
@@ -70,7 +74,7 @@ docker compose up -d --build
 
 Then finish the setup in Discord. Only administrators can see these commands:
 
-1. Run `/start_configuration`. It has a page for reports and a page for applications. On each one, choose the category where tickets open and the roles to ping. Every choice is saved right away.
+1. Run `/start_configuration`. It has a page for reports, a page for applications and a page for the archive. Choose the categories where tickets open, the roles to ping and the archive channel. Every choice is saved right away. Without an archive channel, tickets close without being saved.
 2. Go to the channel where the panel should be and run `/ticket_panel`.
 
 You can change the settings the same way at any time, without a restart.
