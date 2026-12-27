@@ -52,5 +52,11 @@
   "ARCHIVE_CAPTION": "**{type}** | Author: {author} | Closed by: {closed_by}",
   "ARCHIVE_EMPTY": "No messages.",
   "ARCHIVE_THREAD": "Attachments",
-  "ARCHIVE_SKIPPED": "not saved, over 20 MiB"
+  "ARCHIVE_SKIPPED": "not saved, over 20 MiB",
+  "CONFIG_ARCHIVE_TITLE": "Ticket archive",
+  "CONFIG_ARCHIVE_TEXT": "When a ticket is closed, the bot saves its conversation to this channel.\n\nTickets can hold personal things, so hide the channel from players. The bot needs to see it, send messages and attach files there.",
+  "CONFIG_ARCHIVE_CHANNEL": "Archive channel",
+  "CONFIG_ARCHIVE_NOT_SET": "Not chosen, conversations are not saved",
+  "CONFIG_ARCHIVE_DELETED": "Deleted from the server, tickets cannot be closed until you choose another one",
+  "CONFIG_ARCHIVE_PLACEHOLDER": "Channel for closed tickets"
 }

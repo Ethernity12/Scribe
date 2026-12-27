@@ -52,5 +52,11 @@
   "ARCHIVE_CAPTION": "**{type}** | Автор: {author} | Закрыл: {closed_by}",
   "ARCHIVE_EMPTY": "Сообщений нет.",
   "ARCHIVE_THREAD": "Вложения",
-  "ARCHIVE_SKIPPED": "не сохранён, больше 20 MiB"
+  "ARCHIVE_SKIPPED": "не сохранён, больше 20 MiB",
+  "CONFIG_ARCHIVE_TITLE": "Архив тикетов",
+  "CONFIG_ARCHIVE_TEXT": "Когда тикет закрывают, бот сохраняет переписку в этот канал.\n\nВ тикетах бывает личное, поэтому скройте канал от игроков. Боту там нужны права видеть канал, отправлять сообщения и прикреплять файлы.",
+  "CONFIG_ARCHIVE_CHANNEL": "Канал архива",
+  "CONFIG_ARCHIVE_NOT_SET": "Не выбран, переписка не сохраняется",
+  "CONFIG_ARCHIVE_DELETED": "Удалён с сервера, тикеты не закроются, пока не выбран другой",
+  "CONFIG_ARCHIVE_PLACEHOLDER": "Канал для закрытых тикетов"
 }

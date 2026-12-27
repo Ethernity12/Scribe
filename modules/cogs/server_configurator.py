@@ -7,9 +7,11 @@ from disnake import ChannelType, Embed, Guild, Localized, MessageInteraction, ui
 from disnake.ext.commands import Cog, InteractionBot, default_member_permissions, slash_command
 
 from modules.configs.palette import Palette
+from modules.db.guild_config_repository import GuildConfigRepository
 from modules.db.ticket_config_repository import TicketConfigRepository
 from modules.localization.l10n import translate
 from modules.models.general.ticket_types import TicketType
+from modules.models.postgre.guild_config import GuildConfig
 from modules.models.postgre.ticket_config import TicketConfig
 
 
@@ -108,6 +110,58 @@ class TicketConfigPage(ConfigPage):
         )
 
 
+class ArchivePage(ConfigPage):
+    """The channel where closed tickets are saved."""
+
+    def __init__(self, text: Callable[..., str], guild: Guild):
+        self.text = text
+        self.guild = guild
+        self.configs = GuildConfigRepository()
+        self.config: GuildConfig | None = None
+
+    async def load(self):
+        self.config = await self.configs.find(self.guild.id)
+
+    @property
+    def channel_id(self) -> int | None:
+        return self.config.archive_channel_id if self.config else None
+
+    def embed(self) -> Embed:
+        value = self.text('CONFIG_ARCHIVE_NOT_SET')
+        if self.channel_id:
+            channel = self.guild.get_channel(self.channel_id)
+            value = channel.mention if channel else self.text('CONFIG_ARCHIVE_DELETED')
+
+        embed = Embed(
+            title=self.text('CONFIG_ARCHIVE_TITLE'),
+            description=self.text('CONFIG_ARCHIVE_TEXT'),
+            color=Palette.FACADE,
+        )
+        embed.add_field(name=self.text('CONFIG_ARCHIVE_CHANNEL'), value=value, inline=False)
+        return embed
+
+    def components(self, panel: 'ConfigPanel') -> list[ui.Item]:
+        channel = self.guild.get_channel(self.channel_id) if self.channel_id else None
+        menu = ui.ChannelSelect(
+            placeholder=self.text('CONFIG_ARCHIVE_PLACEHOLDER'),
+            channel_types=[ChannelType.text],
+            default_values=[channel] if channel else None,
+            row=0,
+        )
+
+        async def on_channel(inter: MessageInteraction):
+            channel_id = menu.values[0].id
+            await self.configs.save_archive_channel(self.guild.id, channel_id)
+            log.info(
+                'Archive channel changed on server %s [%s]: channel %s, by user %s [%s]',
+                self.guild.id, self.guild.name, channel_id, inter.author.id, inter.author,
+            )
+            await panel.show(inter)
+
+        menu.callback = on_channel
+        return [menu]
+
+
 class ConfigPanel(ui.View):
     """Shows one page at a time and turns the pages."""
 
@@ -161,7 +215,9 @@ class ServerConfigurator(Cog):
     async def start_configuration(self, inter: disnake.ApplicationCommandInteraction):
         # Only the admin who ran the command sees the panel, so all of it is in their language.
         text = partial(translate, inter.bot, locale=inter.locale)
-        panel = ConfigPanel([TicketConfigPage(text, inter.guild, ticket_type) for ticket_type in TicketType], text)
+        pages = [TicketConfigPage(text, inter.guild, ticket_type) for ticket_type in TicketType]
+        pages.append(ArchivePage(text, inter.guild))
+        panel = ConfigPanel(pages, text)
         try:
             embed = await panel.open_page(0)
         except Exception:
