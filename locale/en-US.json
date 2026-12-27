@@ -45,5 +45,12 @@
   "CONFIG_ROLES_NOT_SET": "Nobody",
   "CONFIG_ROLES_PLACEHOLDER": "Roles to ping in a new ticket",
   "CONFIG_PAGE": "Page {page}/{total}",
-  "CONFIG_FAILED": "Something went wrong, the settings may not have been saved. Details are in the bot log."
+  "CONFIG_FAILED": "Something went wrong, the settings may not have been saved. Details are in the bot log.",
+  "CLOSE_FAILED_ARCHIVE": "Could not save the ticket to the archive, so it stays open. Please tell the staff.",
+  "TICKET_TYPE_REPORT": "Report",
+  "TICKET_TYPE_APPLICATION": "Application",
+  "ARCHIVE_CAPTION": "**{type}** | Author: {author} | Closed by: {closed_by}",
+  "ARCHIVE_EMPTY": "No messages.",
+  "ARCHIVE_THREAD": "Attachments",
+  "ARCHIVE_SKIPPED": "not saved, over 20 MiB"
 }

@@ -1,3 +1,4 @@
+import io
 import logging
 
 import disnake
@@ -7,8 +8,10 @@ from disnake import (
 )
 from disnake.ext.commands import Cog, InteractionBot, default_member_permissions, slash_command
 
+from modules.archive.transcript import build_transcript
 from modules.configs.instance import InstanceConfiguration
 from modules.configs.palette import Palette
+from modules.db.guild_config_repository import GuildConfigRepository
 from modules.db.ticket_config_repository import TicketConfigRepository
 from modules.db.ticket_repository import TicketAlreadyOpenError, TicketRepository
 from modules.localization.l10n import translate
@@ -26,6 +29,10 @@ class TicketConfigError(Exception):
     """Ticket settings do not match what exists on the server."""
 
 
+class ArchiveError(Exception):
+    """The ticket could not be saved to the archive, so it must stay open."""
+
+
 configuration = InstanceConfiguration()
 
 
@@ -35,6 +42,8 @@ class TicketCreator(Cog):
         self.language = configuration.bot_language
         self.tickets = TicketRepository()
         self.tickets_config = TicketConfigRepository()
+        self.guild_config = GuildConfigRepository()
+        self.closing = set()
 
     def translate(self, key: str, locale: Locale | None = None, **values) -> str:
         """Text from `locale/`. Pass `inter.locale` for a personal reply; without it the text is in BOT_LANGUAGE."""
@@ -174,7 +183,47 @@ class TicketCreator(Cog):
 
         return channel
 
-    async def close_ticket(self, channel: TextChannel, closed_by: Member):
+    async def archive_ticket(self, ticket: Ticket, channel: TextChannel, closed_by: Member) -> None:
+        guild_config = await self.guild_config.find(channel.guild.id)
+
+        if guild_config is None or guild_config.archive_channel_id is None:
+            log.warning('Ticket %s [%s] closed without an archive: no archive channel chosen', channel.id, channel.name)
+            return
+
+        try:
+            archive_channel = await self.bot.fetch_channel(guild_config.archive_channel_id)
+        except disnake.NotFound:
+            raise TicketConfigError(
+                f'archive channel {guild_config.archive_channel_id} not found on server '
+                f'{channel.guild.id} [{channel.guild.name}]'
+            )
+
+        text, batches = await build_transcript(channel, self.translate('ARCHIVE_SKIPPED'))
+        text = text or self.translate('ARCHIVE_EMPTY')
+        file = disnake.File(io.BytesIO(text.encode()), filename='ticket.txt')
+        # Moderators read the archive together, so the caption is in BOT_LANGUAGE. Mentions here ping nobody.
+        caption = self.translate(
+            'ARCHIVE_CAPTION',
+            type=self.translate(f'TICKET_TYPE_{ticket.ticket_type.name}'),
+            author=f'<@{ticket.author_id}>',
+            closed_by=closed_by.mention,
+        )
+        message = await archive_channel.send(content=caption, file=file, allowed_mentions=disnake.AllowedMentions.none())
+        if batches:
+            thread = await message.create_thread(name=self.translate('ARCHIVE_THREAD'))
+            for batch in batches:
+                files = [await attachment.to_file() for attachment in batch]
+                await thread.send(files=files)
+            await thread.edit(archived=True)
+
+    async def close_ticket(self, ticket: Ticket, channel: TextChannel, closed_by: Member):
+        try:
+            await self.archive_ticket(ticket, channel, closed_by)
+        except disnake.NotFound:
+            raise  # the ticket channel itself is already gone
+        except Exception as error:
+            raise ArchiveError from error
+
         await self.tickets.close_ticket(channel.id, closed_by.id)
         await channel.delete(reason=f'Ticket closed by {closed_by} ({closed_by.id})')
 
@@ -273,10 +322,18 @@ class TicketCreator(Cog):
         # Everyone in the channel sees this reply and the errors below, so they are in BOT_LANGUAGE.
         await inter.response.send_message(embed=self.notice(self.translate('TICKET_CLOSING')))
 
+        if channel.id in self.closing:
+            return
+
+        self.closing.add(channel.id)
+
         try:
-            await self.close_ticket(channel, author)
+            await self.close_ticket(ticket, channel, author)
         except disnake.NotFound:
             pass  # a double press: the first one has already deleted the channel
+        except ArchiveError:
+            log.exception('Could not archive the ticket, it stays open: channel %s [%s]', channel.id, channel.name)
+            await self.reply(inter, self.translate('CLOSE_FAILED_ARCHIVE'), Palette.ERROR)
         except disnake.Forbidden:
             log.exception('Missing permissions to delete ticket channel %s [%s]', channel.id, channel.name)
             await self.reply(inter, self.translate('CLOSE_FAILED_FORBIDDEN'), Palette.ERROR)
@@ -285,6 +342,8 @@ class TicketCreator(Cog):
             await self.reply(inter, self.translate('CLOSE_FAILED_INTERNAL'), Palette.ERROR)
         else:
             log.info('Ticket closed: channel %s [%s], closed by %s [%s]', channel.id, channel.name, author.id, author)
+        finally:
+            self.closing.discard(channel.id)
 
     @Cog.listener(Event.audit_log_entry_create)
     async def on_channel_delete(self, entry: AuditLogEntry):

@@ -45,5 +45,12 @@
   "CONFIG_ROLES_NOT_SET": "Нікого",
   "CONFIG_ROLES_PLACEHOLDER": "Ролі, які покликати в новий тікет",
   "CONFIG_PAGE": "Сторінка {page}/{total}",
-  "CONFIG_FAILED": "Щось пішло не так, налаштування могли не зберегтися. Подробиці в лозі бота."
+  "CONFIG_FAILED": "Щось пішло не так, налаштування могли не зберегтися. Подробиці в лозі бота.",
+  "CLOSE_FAILED_ARCHIVE": "Не вдалося зберегти тікет в архів, тому він залишається відкритим. Повідомте адміністрацію.",
+  "TICKET_TYPE_REPORT": "Скарга",
+  "TICKET_TYPE_APPLICATION": "Анкета",
+  "ARCHIVE_CAPTION": "**{type}** | Автор: {author} | Закрив: {closed_by}",
+  "ARCHIVE_EMPTY": "Повідомлень немає.",
+  "ARCHIVE_THREAD": "Вкладення",
+  "ARCHIVE_SKIPPED": "не збережено, понад 20 MiB"
 }

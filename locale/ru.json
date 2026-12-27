@@ -45,5 +45,12 @@
   "CONFIG_ROLES_NOT_SET": "Никого",
   "CONFIG_ROLES_PLACEHOLDER": "Роли, которые позвать в новый тикет",
   "CONFIG_PAGE": "Страница {page}/{total}",
-  "CONFIG_FAILED": "Что-то пошло не так, настройки могли не сохраниться. Подробности в логе бота."
+  "CONFIG_FAILED": "Что-то пошло не так, настройки могли не сохраниться. Подробности в логе бота.",
+  "CLOSE_FAILED_ARCHIVE": "Не удалось сохранить тикет в архив, поэтому он остаётся открытым. Сообщите администрации.",
+  "TICKET_TYPE_REPORT": "Жалоба",
+  "TICKET_TYPE_APPLICATION": "Анкета",
+  "ARCHIVE_CAPTION": "**{type}** | Автор: {author} | Закрыл: {closed_by}",
+  "ARCHIVE_EMPTY": "Сообщений нет.",
+  "ARCHIVE_THREAD": "Вложения",
+  "ARCHIVE_SKIPPED": "не сохранён, больше 20 MiB"
 }
