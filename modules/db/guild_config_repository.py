@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from sqlalchemy import select
 
 from modules.models.postgre.guild_config import GuildConfig
@@ -23,6 +25,20 @@ class GuildConfigRepository:
         async with new_session() as session:
             config = await session.merge(
                 GuildConfig(guild_id=guild_id, verified_role_id=role_id)
+            )
+            await session.commit()
+            return config
+
+    async def save_verification_channel(self, guild_id: int, channel_id: int | None) -> GuildConfig:
+        """Switch the deadline check on and restart its 24 hours, or switch it off with `None`."""
+        started_at = datetime.now(timezone.utc) if channel_id else None
+        async with new_session() as session:
+            config = await session.merge(
+                GuildConfig(
+                    guild_id=guild_id,
+                    verification_channel_id=channel_id,
+                    verification_started_at=started_at,
+                )
             )
             await session.commit()
             return config

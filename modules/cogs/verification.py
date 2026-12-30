@@ -1,14 +1,19 @@
+from datetime import datetime, timezone
 import logging
+from typing import override
 
 import disnake
 from disnake import (
     ApplicationCommandInteraction, Embed, Event, Localized, Member, MessageInteraction, ModalInteraction, Role, ui,
 )
 from disnake.ext.commands import Cog, InteractionBot, default_member_permissions, slash_command
+from disnake.ext.tasks import loop
 
 from modules.configs.palette import Palette
 from modules.db.guild_config_repository import GuildConfigRepository
 from modules.general.base_cog import BaseCog
+from modules.models.postgre.guild_config import GuildConfig
+from modules.verification.deadline import is_overdue
 from modules.verification.signature import is_signature_valid
 
 
@@ -27,6 +32,7 @@ class Verification(BaseCog):
     def __init__(self, bot: InteractionBot):
         super().__init__(bot)
         self.guild_config = GuildConfigRepository()
+        self.check_deadlines.start()
 
     @default_member_permissions(administrator=True)
     @slash_command(
@@ -40,12 +46,12 @@ class Verification(BaseCog):
         embed.set_footer(text=self.translate('VERIFY_FOOTER'))
 
         await inter.response.defer(ephemeral=True)
-        await inter.channel.send(embed=embed, components=[self.sign_button()])
+        await inter.channel.send('@everyone', embed=embed, components=[self.sign_button()])
+        await self.guild_config.save_verification_channel(inter.guild.id, inter.channel.id)
         await inter.edit_original_response(
             embed=self.notice(self.translate('PANEL_SENT', inter.locale), Palette.SUCCESS),
             delete_after=15,
         )
-
 
     def sign_button(self) -> ui.Button:
         return ui.Button(
@@ -81,6 +87,15 @@ class Verification(BaseCog):
 
         await member.add_roles(role, reason='Contract signed')
         return role
+
+    @staticmethod
+    def is_verification_disabled(config: GuildConfig | None):
+        return (
+            config is None
+            or config.verified_role_id is None
+            or config.verification_channel_id is None
+            or config.verification_started_at is None
+        )
 
     @Cog.listener(Event.modal_submit)
     async def on_contract_signed(self, inter: ModalInteraction):
@@ -123,6 +138,53 @@ class Verification(BaseCog):
         await inter.edit_original_response(
             embed=self.notice(self.translate('VERIFY_FAILED', inter.locale), color=Palette.ERROR),
         )
+
+    @loop(hours=1)
+    async def check_deadlines(self):
+        now = datetime.now(timezone.utc)
+        for guild in self.bot.guilds:
+            try:
+                config = await self.guild_config.find(guild.id)
+                if self.is_verification_disabled(config):
+                    continue
+                channel = guild.get_channel(config.verification_channel_id)
+                role = guild.get_role(config.verified_role_id)
+                if channel is None or role is None:
+                    continue
+                started_at = config.verification_started_at
+                for member in channel.members:
+                    if is_overdue(member, role, started_at, now):
+                        try:
+                            await guild.kick(member, reason='Contract not signed in 24 hours')
+                        except disnake.Forbidden:
+                            log.warning(
+                                'No permission to kick user %s [%s] from server %s [%s]: '
+                                'the bot needs Kick Members and a role above theirs',
+                                member.id, member, guild.id, guild.name,
+                            )
+                        except disnake.HTTPException:
+                            log.exception(
+                                'Discord failed to kick user %s [%s] from server %s [%s]',
+                                member.id, member, guild.id, guild.name,
+                            )
+                        else:
+                            log.info(
+                                'Kicked user %s [%s] from server %s [%s]: contract not signed in 24 hours',
+                                member.id, member, guild.id, guild.name,
+                            )
+            except Exception:
+                log.exception('Could not check signing deadlines on server %s [%s]', guild.id, guild.name)
+
+
+
+    @check_deadlines.before_loop
+    async def before_loop(self):
+        await self.bot.wait_until_ready()
+
+    @override
+    def cog_unload(self):
+        self.check_deadlines.cancel()
+        return super().cog_unload()
 
 
 def setup(bot: InteractionBot) -> None:

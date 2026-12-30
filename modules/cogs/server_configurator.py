@@ -163,7 +163,7 @@ class ArchivePage(ConfigPage):
 
 
 class VerificationPage(ConfigPage):
-    """The role a new member gets for signing the contract."""
+    """The role for signing the contract and the channel of the deadline check."""
 
     def __init__(self, text: Callable[..., str], guild: Guild):
         self.text = text
@@ -178,6 +178,10 @@ class VerificationPage(ConfigPage):
     def role_id(self) -> int | None:
         return self.config.verified_role_id if self.config else None
 
+    @property
+    def channel_id(self) -> int | None:
+        return self.config.verification_channel_id if self.config else None
+
     def embed(self) -> Embed:
         value = self.text('CONFIG_VERIFY_NOT_SET')
         if self.role_id:
@@ -186,12 +190,21 @@ class VerificationPage(ConfigPage):
             if role and not role.is_assignable():
                 value += '\n' + self.text('CONFIG_VERIFY_UNASSIGNABLE')
 
+        deadline = self.text('CONFIG_DEADLINE_OFF')
+        if self.channel_id:
+            channel = self.guild.get_channel(self.channel_id)
+            deadline = (
+                self.text('CONFIG_DEADLINE_ON', channel=channel.mention) if channel
+                else self.text('CONFIG_DEADLINE_DELETED')
+            )
+
         embed = Embed(
             title=self.text('CONFIG_VERIFY_TITLE'),
             description=self.text('CONFIG_VERIFY_TEXT'),
             color=Palette.FACADE,
         )
         embed.add_field(name=self.text('CONFIG_VERIFY_ROLE'), value=value, inline=False)
+        embed.add_field(name=self.text('CONFIG_DEADLINE'), value=deadline, inline=False)
         return embed
 
     def components(self, panel: 'ConfigPanel') -> list[ui.Item]:
@@ -212,7 +225,25 @@ class VerificationPage(ConfigPage):
             await panel.show(inter)
 
         menu.callback = on_role
-        return [menu]
+        if not self.channel_id:
+            return [menu]
+
+        switch_off = ui.Button(
+            label=self.text('CONFIG_DEADLINE_SWITCH_OFF'),
+            style=disnake.ButtonStyle.danger,
+            row=1,
+        )
+
+        async def on_switch_off(inter: MessageInteraction):
+            await self.configs.save_verification_channel(self.guild.id, None)
+            log.info(
+                'Deadline check switched off on server %s [%s] by user %s [%s]',
+                self.guild.id, self.guild.name, inter.author.id, inter.author,
+            )
+            await panel.show(inter)
+
+        switch_off.callback = on_switch_off
+        return [menu, switch_off]
 
 
 class ConfigPanel(ui.View):
