@@ -162,6 +162,59 @@ class ArchivePage(ConfigPage):
         return [menu]
 
 
+class VerificationPage(ConfigPage):
+    """The role a new member gets for signing the contract."""
+
+    def __init__(self, text: Callable[..., str], guild: Guild):
+        self.text = text
+        self.guild = guild
+        self.configs = GuildConfigRepository()
+        self.config: GuildConfig | None = None
+
+    async def load(self):
+        self.config = await self.configs.find(self.guild.id)
+
+    @property
+    def role_id(self) -> int | None:
+        return self.config.verified_role_id if self.config else None
+
+    def embed(self) -> Embed:
+        value = self.text('CONFIG_VERIFY_NOT_SET')
+        if self.role_id:
+            role = self.guild.get_role(self.role_id)
+            value = role.mention if role else self.text('CONFIG_VERIFY_DELETED')
+            if role and not role.is_assignable():
+                value += '\n' + self.text('CONFIG_VERIFY_UNASSIGNABLE')
+
+        embed = Embed(
+            title=self.text('CONFIG_VERIFY_TITLE'),
+            description=self.text('CONFIG_VERIFY_TEXT'),
+            color=Palette.FACADE,
+        )
+        embed.add_field(name=self.text('CONFIG_VERIFY_ROLE'), value=value, inline=False)
+        return embed
+
+    def components(self, panel: 'ConfigPanel') -> list[ui.Item]:
+        role = self.guild.get_role(self.role_id) if self.role_id else None
+        menu = ui.RoleSelect(
+            placeholder=self.text('CONFIG_VERIFY_PLACEHOLDER'),
+            default_values=[role] if role else None,
+            row=0,
+        )
+
+        async def on_role(inter: MessageInteraction):
+            role_id = menu.values[0].id
+            await self.configs.save_verified_role(self.guild.id, role_id)
+            log.info(
+                'Verified role changed on server %s [%s]: role %s, by user %s [%s]',
+                self.guild.id, self.guild.name, role_id, inter.author.id, inter.author,
+            )
+            await panel.show(inter)
+
+        menu.callback = on_role
+        return [menu]
+
+
 class ConfigPanel(ui.View):
     """Shows one page at a time and turns the pages."""
 
@@ -217,6 +270,7 @@ class ServerConfigurator(Cog):
         text = partial(translate, inter.bot, locale=inter.locale)
         pages = [TicketConfigPage(text, inter.guild, ticket_type) for ticket_type in TicketType]
         pages.append(ArchivePage(text, inter.guild))
+        pages.append(VerificationPage(text, inter.guild))
         panel = ConfigPanel(pages, text)
         try:
             embed = await panel.open_page(0)

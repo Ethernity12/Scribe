@@ -9,3 +9,4 @@ class GuildConfig(Base):
 
     guild_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
     archive_channel_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    verified_role_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

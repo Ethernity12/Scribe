@@ -18,3 +18,11 @@ class GuildConfigRepository:
             )
             await session.commit()
             return config
+
+    async def save_verified_role(self, guild_id: int, role_id: int) -> GuildConfig:
+        async with new_session() as session:
+            config = await session.merge(
+                GuildConfig(guild_id=guild_id, verified_role_id=role_id)
+            )
+            await session.commit()
+            return config
