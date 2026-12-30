@@ -11,3 +11,13 @@ def kick_time(member: Member, started_at: datetime) -> datetime:
 
 def is_overdue(member: Member, role: Role, started_at: datetime, now: datetime) -> bool:
     return must_sign(member, role) and now > kick_time(member, started_at)
+
+
+def can_kick(member: Member) -> bool:
+    """Discord refuses to kick the owner and those whose role is not below the bot's."""
+    guild = member.guild
+    return (
+        guild.me.guild_permissions.kick_members
+        and member.id != guild.owner_id
+        and member.top_role < guild.me.top_role
+    )

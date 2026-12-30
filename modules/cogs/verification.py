@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from io import BytesIO
 import logging
 from typing import override
 
@@ -13,13 +14,14 @@ from modules.configs.palette import Palette
 from modules.db.guild_config_repository import GuildConfigRepository
 from modules.general.base_cog import BaseCog
 from modules.models.postgre.guild_config import GuildConfig
-from modules.verification.deadline import is_overdue
+from modules.verification.deadline import can_kick, is_overdue, kick_time, must_sign
 from modules.verification.signature import is_signature_valid
 
 
 SIGN_ID = 'verification:sign'
 SIGN_MODAL_ID = 'verification:contract'
 SIGNATURE_ID = 'signature'
+UNSIGNED_LIMIT = 30
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +54,51 @@ class Verification(BaseCog):
             embed=self.notice(self.translate('PANEL_SENT', inter.locale), Palette.SUCCESS),
             delete_after=15,
         )
+
+    @default_member_permissions(administrator=True)
+    @slash_command(name='verification_unsigned', description=Localized('Show who has not signed the contract.', key='VERIFY_UNSIGNED_COMMAND'),)
+    async def check_unsigned(self, inter: ApplicationCommandInteraction):
+        await inter.response.defer(ephemeral=True)
+        config = await self.guild_config.find(inter.guild.id)
+        if self.is_verification_disabled(config):
+            await inter.edit_original_response(embed=self.notice(self.translate('VERIFY_UNSIGNED_OFF', inter.locale), Palette.WARNING))
+            return
+        role = inter.guild.get_role(config.verified_role_id)
+        channel = inter.guild.get_channel(config.verification_channel_id)
+        if role is None or channel is None: 
+            await inter.edit_original_response(embed=self.notice(self.translate('VERIFY_UNSIGNED_OFF', inter.locale), Palette.WARNING))
+            return
+        started_at = config.verification_started_at
+        unsigned = [member for member in channel.members if must_sign(member, role)]
+        if not unsigned:
+            await inter.edit_original_response(embed=self.notice(self.translate('VERIFY_UNSIGNED_EMPTY', inter.locale), Palette.SUCCESS))
+            return
+        unsigned.sort(key=lambda member: kick_time(member, started_at))
+        now = datetime.now(timezone.utc)
+        lines = []
+        for member in unsigned[:UNSIGNED_LIMIT]:
+            time = kick_time(member, started_at)
+            if not can_kick(member):
+                line = self.translate('VERIFY_UNSIGNED_CANNOT_KICK', inter.locale, member=member.mention)
+            elif now > time:
+                line = self.translate('VERIFY_UNSIGNED_OVERDUE', inter.locale, member=member.mention)
+            else:
+                line = self.translate(
+                    'VERIFY_UNSIGNED_LINE', inter.locale, member=member.mention, time=disnake.utils.format_dt(time, 'R')
+                )
+            lines.append(line)
+
+        files = []
+        if len(unsigned) > UNSIGNED_LIMIT:
+            lines.append(self.translate('VERIFY_UNSIGNED_MORE', inter.locale, count=len(unsigned) - UNSIGNED_LIMIT))
+            files.append(self.unsigned_file(unsigned, started_at))
+
+        embed = Embed(
+            title=self.translate('VERIFY_UNSIGNED_TITLE', inter.locale, count=len(unsigned)),
+            description='\n'.join(lines),
+            color=Palette.FACADE
+        )
+        await inter.edit_original_response(embed=embed, files=files)
 
     def sign_button(self) -> ui.Button:
         return ui.Button(
@@ -96,6 +143,14 @@ class Verification(BaseCog):
             or config.verification_channel_id is None
             or config.verification_started_at is None
         )
+
+    @staticmethod
+    def unsigned_file(unsigned: list[Member], started_at: datetime) -> disnake.File:
+        lines = [
+            f'{kick_time(member, started_at):%Y-%m-%d %H:%M} UTC  {member.id} [{member}]'
+            for member in unsigned
+        ]
+        return disnake.File(BytesIO('\n'.join(lines).encode()), filename='unsigned.txt')
 
     @Cog.listener(Event.modal_submit)
     async def on_contract_signed(self, inter: ModalInteraction):
