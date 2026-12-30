@@ -3,18 +3,17 @@ import logging
 
 import disnake
 from disnake import (
-    AuditLogAction, AuditLogEntry, CategoryChannel, Embed, Event, Guild, Locale, Localized, Member,
+    AuditLogAction, AuditLogEntry, CategoryChannel, Embed, Event, Guild, Localized, Member,
     MessageInteraction, TextChannel, ui,
 )
 from disnake.ext.commands import Cog, InteractionBot, default_member_permissions, slash_command
 
 from modules.archive.transcript import build_transcript
-from modules.configs.instance import InstanceConfiguration
 from modules.configs.palette import Palette
 from modules.db.guild_config_repository import GuildConfigRepository
 from modules.db.ticket_config_repository import TicketConfigRepository
 from modules.db.ticket_repository import TicketAlreadyOpenError, TicketRepository
-from modules.localization.l10n import translate
+from modules.general.base_cog import BaseCog
 from modules.models.general.ticket_types import TicketType
 from modules.models.postgre.ticket import Ticket
 
@@ -33,21 +32,13 @@ class ArchiveError(Exception):
     """The ticket could not be saved to the archive, so it must stay open."""
 
 
-configuration = InstanceConfiguration()
-
-
-class TicketCreator(Cog):
+class TicketCreator(BaseCog):
     def __init__(self, bot: InteractionBot):
-        self.bot = bot
-        self.language = configuration.bot_language
+        super().__init__(bot)
         self.tickets = TicketRepository()
         self.tickets_config = TicketConfigRepository()
         self.guild_config = GuildConfigRepository()
         self.closing = set()
-
-    def translate(self, key: str, locale: Locale | None = None, **values) -> str:
-        """Text from `locale/`. Pass `inter.locale` for a personal reply; without it the text is in BOT_LANGUAGE."""
-        return translate(self.bot, key, locale or self.language, **values)
 
     def panel_embed(self) -> Embed:
         embed = Embed(
@@ -93,11 +84,6 @@ class TicketCreator(Cog):
             style=disnake.ButtonStyle.secondary,
             custom_id=CLOSE_ID,
         )
-
-    @staticmethod
-    def notice(text: str, color: Palette = Palette.FACADE) -> Embed:
-        """A short bot reply. The color comes from the palette."""
-        return Embed(description=text, color=color)
 
     async def reply(self, inter: MessageInteraction, text: str, color: Palette, **kwargs):
         """Answer a button press that has already been deferred or answered."""
@@ -235,14 +221,14 @@ class TicketCreator(Cog):
     async def ticket_panel(self, inter: disnake.ApplicationCommandInteraction):
         channel, author = inter.channel, inter.author
 
+        await inter.response.defer(ephemeral=True)
         await channel.send(embed=self.panel_embed(), components=self.panel_buttons())
         log.info(
             'Ticket panel sent to channel %s [%s] by user %s [%s]',
             channel.id, channel.name, author.id, author,
         )
-        await inter.response.send_message(
+        await inter.edit_original_response(
             embed=self.notice(self.translate('PANEL_SENT', inter.locale), Palette.SUCCESS),
-            ephemeral=True,
             delete_after=10,
         )
 

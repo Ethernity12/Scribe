@@ -2,11 +2,10 @@ import random
 from typing import override
 
 from disnake import CustomActivity
-from disnake.ext.commands import Cog, InteractionBot
+from disnake.ext.commands import InteractionBot
 from disnake.ext.tasks import loop
 
-from modules.configs.instance import InstanceConfiguration
-from modules.localization.l10n import translate
+from modules.general.base_cog import BaseCog
 
 STATUSES = (
     'STATUS_BLUSHING',
@@ -22,10 +21,9 @@ STATUSES = (
 VERSION = '0.3a'
 
 
-class StatusRotator(Cog):
+class StatusRotator(BaseCog):
     def __init__(self, bot: InteractionBot):
-        self.language = InstanceConfiguration().bot_language
-        self.bot = bot
+        super().__init__(bot)
         self.deck = []
         self.rotate.start()
 
@@ -34,7 +32,7 @@ class StatusRotator(Cog):
         if not self.deck:
             self.deck = random.sample(STATUSES, len(STATUSES))
         await self.bot.change_presence(
-            activity=CustomActivity(name=translate(self.bot, self.deck.pop(), self.language, version=VERSION))
+            activity=CustomActivity(name=self.translate(self.deck.pop(), version=VERSION))
         )
 
     @rotate.before_loop
