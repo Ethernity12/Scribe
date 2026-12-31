@@ -18,7 +18,7 @@ STATUSES = (
     'STATUS_VERSION',
 )
 
-VERSION = '0.4a'
+VERSION = '0.5a'
 
 
 class StatusRotator(BaseCog):
