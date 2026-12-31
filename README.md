@@ -37,6 +37,12 @@ Those who see the contract's channel and have not signed within 24 hours are kic
 > [!WARNING]
 > This applies to everyone who sees the channel, not only to newcomers. Before sending the contract on a server that already has members, give the role to those who must stay.
 
+### Announcements
+
+Administrators can publish a message on behalf of the bot, for example a holiday greeting. `/announce` opens a form with a text above the embed, a title, the text itself, an image and a color. First you see a private preview, which you can edit or publish to the channel you are in.
+
+To ping someone, write `@everyone` or `@Role name` in the text above the embed. Mentions inside the embed notify nobody.
+
 ## Discord setup
 
 1. Create an application in the [Developer Portal](https://discord.com/developers/applications). On the **Bot** page, copy the token and turn on **Server Members Intent** and **Message Content Intent**. The bot won't start without them.
@@ -48,10 +54,10 @@ Those who see the contract's channel and have not signed within 24 hours are kic
 
 | Permission | What it's for |
 |---|---|
-| View Channels, Send Messages, Embed Links | the panel and ticket messages |
+| View Channels, Send Messages, Embed Links | the panel, ticket messages and announcements |
 | Manage Channels | creating and deleting ticket channels |
 | Manage Roles | letting the player into their ticket, giving the role to new members |
-| Attach Files, Read Message History | saving tickets to the archive, and passing them on to the player: a bot can only grant what it has |
+| Attach Files, Read Message History | saving tickets to the archive, and passing them on to the player: a bot can only grant what it has. Attach Files is also for images in announcements |
 | Create Public Threads, Send Messages in Threads | attachments in the archive |
 | Mention @everyone, @here, and All Roles | pinging roles that members can't mention |
 | Kick Members | removing those who have not signed the contract |
