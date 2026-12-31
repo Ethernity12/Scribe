@@ -90,5 +90,24 @@
   "VERIFY_SIGNED": "The contract is signed. Souls cannot be returned or exchanged. Welcome, Sinner!",
   "VERIFY_WRONG": "The signature does not match. Your username: `{tag}`. Press the button again and enter it.",
   "VERIFY_ALREADY": "You have already signed the contract, a second soul is not needed.",
-  "VERIFY_FAILED": "Could not give you the role. Please tell the administrators."
+  "VERIFY_FAILED": "Could not give you the role. Please tell the administrators.",
+
+  "ANNOUNCE_COMMAND": "Publish an announcement on behalf of the bot.",
+  "ANNOUNCE_MODAL_TITLE": "New announcement",
+  "ANNOUNCE_TITLE_LABEL": "Title (optional)",
+  "ANNOUNCE_TEXT_LABEL": "Text",
+  "ANNOUNCE_SENT": "The announcement has been published.",
+  "ANNOUNCE_FAILED": "Could not publish the announcement. Check the bot permissions in this channel.",
+  "ANNOUNCE_CONTENT_LABEL": "Text above the embed (optional)",
+  "ANNOUNCE_CONTENT_HINT": "Mentions work here: @everyone or @Role name.",
+  "ANNOUNCE_IMAGE_LABEL": "Image (optional)",
+  "ANNOUNCE_IMAGE_HINT": "PNG, JPG, GIF or WebP. When editing, leave it empty to keep the current image.",
+  "ANNOUNCE_PUBLISH": "Publish",
+  "ANNOUNCE_EDIT": "Edit",
+  "ANNOUNCE_NOT_IMAGE": "This file is not an image. PNG, JPG, GIF and WebP will do. The text is saved: press \"Edit\" and choose another file.",
+  "ANNOUNCE_IMAGE_TOO_BIG": "The image is too big for this server. The text is saved: press \"Edit\" and choose another file.",
+  "ANNOUNCE_IMAGE_FAILED": "Could not load the image. The text is saved: press \"Edit\" and add the image again.",
+  "ANNOUNCE_COLOR_LABEL": "Color",
+  "ANNOUNCE_COLOR_FACADE": "Regular",
+  "ANNOUNCE_COLOR_NY": "New Year"
 }
