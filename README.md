@@ -13,7 +13,7 @@
 
 </div>
 
-Someone broke the rules, or a player wants to submit a character. They press a button, and Scribe opens a private channel for them and calls the people who handle it. When everything is sorted out, another button closes the ticket.
+Someone broke the rules, or a player wants to submit a character. They press a button, and Scribe opens a private channel for them. They describe everything there and press “Open discussion”, and only then Scribe calls the people who handle it. When everything is sorted out, another button closes the ticket.
 
 The bot speaks English, Russian and Ukrainian: personal replies follow each player's Discord language, everything else uses the language you choose. It is built for one server.
 

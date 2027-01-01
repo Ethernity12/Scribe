@@ -20,6 +20,7 @@ from modules.models.postgre.ticket import Ticket
 
 CREATE_ID_PREFIX = 'ticket:create:'
 CLOSE_ID = 'ticket:close'
+DISCUSS_ID = 'ticket:discuss'
 
 BUTTON_LOOKS = {
     TicketType.REPORT: ("🚨", disnake.ButtonStyle.danger),
@@ -77,6 +78,21 @@ class TicketCreator(BaseCog):
             color=Palette.FACADE,
         )
 
+    def discussion_embed(self) -> Embed:
+        return Embed(
+            title=self.translate('DISCUSSION_TITLE'),
+            description=self.translate('DISCUSSION_TEXT'),
+            color=Palette.SUCCESS,
+        )
+
+    def discuss_button(self) -> ui.Button:
+        return ui.Button(
+            label=self.translate('BUTTON_DISCUSS'),
+            emoji="💬",
+            style=disnake.ButtonStyle.success,
+            custom_id=DISCUSS_ID,
+        )
+
     def close_button(self) -> ui.Button:
         return ui.Button(
             label=self.translate('BUTTON_CLOSE'),
@@ -105,12 +121,18 @@ class TicketCreator(BaseCog):
             raise
         return channel
 
-    async def send_ticket_message(self, channel: TextChannel, author: Member, ping_role_ids: list[int]):
-        mentions = [author.mention, *(f'<@&{role_id}>' for role_id in ping_role_ids)]
+    async def send_ticket_message(self, channel: TextChannel, author: Member):
         await channel.send(
-            content=' '.join(mentions),
+            content=author.mention,
             embed=self.ticket_embed(author),
-            components=[self.close_button()],
+            components=[self.discuss_button(), self.close_button()],
+        )
+
+    async def call_staff(self, channel: TextChannel, author: Member, ping_role_ids: list[int]):
+        # The embed is always there: without roles to ping the content is empty, and Discord refuses empty messages.
+        await channel.send(
+            content=' '.join(f'<@&{role_id}>' for role_id in ping_role_ids),
+            embed=self.notice(self.translate('DISCUSSION_CALL', author=author.mention)),
         )
 
     @staticmethod
@@ -159,9 +181,9 @@ class TicketCreator(BaseCog):
 
         channel = await self.create_ticket_channel(category, author)
         try:
-            # Save first, ping second: a failed save must not notify anyone.
+            # Save first, mention second: a failed save must not notify anyone.
             await self.tickets.create_ticket(guild.id, channel.id, author.id, ticket_type)
-            await self.send_ticket_message(channel, author, settings.ping_role_ids)
+            await self.send_ticket_message(channel, author)
         except Exception:
             await channel.delete(reason='Could not open the ticket')
             await self.tickets.close_ticket(channel.id, None)
@@ -281,6 +303,54 @@ class TicketCreator(BaseCog):
                 Palette.SUCCESS,
                 delete_after=30,
             )
+
+    @Cog.listener(Event.button_click)
+    async def on_discuss_button(self, inter: MessageInteraction):
+        if inter.data.custom_id != DISCUSS_ID:
+            return
+
+        channel, author = inter.channel, inter.author
+
+        async def refuse(key: str, color: Palette):
+            await inter.response.send_message(
+                embed=self.notice(self.translate(key, inter.locale), color), ephemeral=True,
+            )
+
+        try:
+            ticket = await self.tickets.find_ticket_by_channel(channel.id)
+            settings = ticket and await self.tickets_config.find(channel.guild.id, ticket.ticket_type)
+        except Exception:
+            log.exception('Could not look up the ticket of channel %s [%s]', channel.id, channel.name)
+            await refuse('DISCUSS_FAILED', Palette.ERROR)
+            return
+
+        if ticket is None:
+            await refuse('WRONG_CHANNEL', Palette.WARNING)
+            return
+        if author.id != ticket.author_id:
+            await refuse('DISCUSS_NOT_AUTHOR', Palette.WARNING)
+            return
+        if settings is None:
+            log.error(
+                'Ticket configuration error (%s): tickets are not configured on server %s [%s]',
+                ticket.ticket_type, channel.guild.id, channel.guild.name,
+            )
+            await refuse('DISCUSS_FAILED', Palette.ERROR)
+            return
+
+        # Remove the button first, ping second: a second press must not call everyone again.
+        await inter.response.edit_message(embed=self.discussion_embed(), components=[self.close_button()])
+        try:
+            await self.call_staff(channel, author, settings.ping_role_ids)
+        except Exception:
+            log.exception('Could not call the staff to ticket channel %s [%s]', channel.id, channel.name)
+            await inter.edit_original_response(
+                embed=self.ticket_embed(author),
+                components=[self.discuss_button(), self.close_button()],
+            )
+            await self.reply(inter, self.translate('DISCUSS_FAILED', inter.locale), Palette.ERROR, ephemeral=True)
+        else:
+            log.info('Ticket discussion opened: channel %s [%s], author %s [%s]', channel.id, channel.name, author.id, author)
 
     @Cog.listener(Event.button_click)
     async def on_close_button(self, inter: MessageInteraction):
