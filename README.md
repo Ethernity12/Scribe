@@ -92,7 +92,7 @@ docker compose up -d --build
 Then finish the setup in Discord. Only administrators can see these commands:
 
 1. Run `/start_configuration`. It has a page for reports, a page for applications, a page for the archive and a page for new members. Choose the categories where tickets open, the roles to ping, the archive channel and the role for signing the contract. Every choice is saved right away. Without an archive channel, tickets close without being saved.
-2. Go to the channel where the panel should be and run `/ticket_panel`.
+2. Go to the channel where the panel should be, run `/ticket_panel` and choose the ticket type. Reports and applications have separate panels, so run it once for each.
 3. To check new members, run `/verification_panel` in the channel for the contract. It pings `@everyone` and starts the 24 hours; sending it again starts them over. `/verification_unsigned` shows who has not signed and when they will be kicked. The page for new members has a button to switch the kicks off.
 
 You can change the settings the same way at any time, without a restart.

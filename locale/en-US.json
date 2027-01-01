@@ -1,7 +1,7 @@
 {
   "PANEL_COMMAND": "Send the ticket panel.",
   "PANEL_TITLE": "📬 Contact the staff",
-  "PANEL_DESCRIPTION": "Press the button you need, and the bot will open a private channel for you. Only you and the people who handle these requests will see it.",
+  "PANEL_DESCRIPTION": "Press the button below, and the bot will open a private channel for you. Only you and the people who handle these requests will see it.",
   "PANEL_REPORT_NAME": "🚨 Report",
   "PANEL_REPORT_TEXT": "- a complaint about a server member\n- a broken rule\n- spam, insults, suspicious links\n\n*Tell us who broke the rules, where and when it happened, and attach screenshots or message links.*",
   "PANEL_APPLICATION_NAME": "📝 Application",

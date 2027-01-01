@@ -21,6 +21,11 @@ from modules.models.postgre.ticket import Ticket
 CREATE_ID_PREFIX = 'ticket:create:'
 CLOSE_ID = 'ticket:close'
 
+BUTTON_LOOKS = {
+    TicketType.REPORT: ("🚨", disnake.ButtonStyle.danger),
+    TicketType.APPLICATION: ("📝", disnake.ButtonStyle.primary),
+}
+
 log = logging.getLogger(__name__)
 
 
@@ -40,13 +45,13 @@ class TicketCreator(BaseCog):
         self.guild_config = GuildConfigRepository()
         self.closing = set()
 
-    def panel_embed(self) -> Embed:
+    def panel_embed(self, ticket_type: TicketType) -> Embed:
         embed = Embed(
             title=self.translate('PANEL_TITLE'),
             description=self.translate('PANEL_DESCRIPTION'),
             color=Palette.FACADE,
         )
-        for section in ('REPORT', 'APPLICATION', 'RULES'):
+        for section in (ticket_type.name, 'RULES'):
             embed.add_field(
                 name=self.translate(f'PANEL_{section}_NAME'),
                 value=self.translate(f'PANEL_{section}_TEXT'),
@@ -54,19 +59,14 @@ class TicketCreator(BaseCog):
             )
         return embed
 
-    def panel_buttons(self) -> list[ui.Button]:
+    def panel_buttons(self, ticket_type: TicketType) -> list[ui.Button]:
+        emoji, style = BUTTON_LOOKS[ticket_type]
         return [
             ui.Button(
-                label=self.translate('BUTTON_REPORT'),
-                emoji="🚨",
-                style=disnake.ButtonStyle.danger,
-                custom_id=CREATE_ID_PREFIX + TicketType.REPORT,
-            ),
-            ui.Button(
-                label=self.translate('BUTTON_APPLICATION'),
-                emoji="📝",
-                style=disnake.ButtonStyle.primary,
-                custom_id=CREATE_ID_PREFIX + TicketType.APPLICATION,
+                label=self.translate(f'BUTTON_{ticket_type.name}'),
+                emoji=emoji,
+                style=style,
+                custom_id=CREATE_ID_PREFIX + ticket_type,
             ),
         ]
 
@@ -218,14 +218,15 @@ class TicketCreator(BaseCog):
         description=Localized("Send the ticket panel.", key="PANEL_COMMAND"),
     )
     @default_member_permissions(administrator=True)
-    async def ticket_panel(self, inter: disnake.ApplicationCommandInteraction):
+    async def ticket_panel(self, inter: disnake.ApplicationCommandInteraction, ticket_type: TicketType):
+        ticket_type = TicketType(ticket_type)
         channel, author = inter.channel, inter.author
 
         await inter.response.defer(ephemeral=True)
-        await channel.send(embed=self.panel_embed(), components=self.panel_buttons())
+        await channel.send(embed=self.panel_embed(ticket_type), components=self.panel_buttons(ticket_type))
         log.info(
-            'Ticket panel sent to channel %s [%s] by user %s [%s]',
-            channel.id, channel.name, author.id, author,
+            'Ticket panel %s sent to channel %s [%s] by user %s [%s]',
+            ticket_type, channel.id, channel.name, author.id, author,
         )
         await inter.edit_original_response(
             embed=self.notice(self.translate('PANEL_SENT', inter.locale), Palette.SUCCESS),
